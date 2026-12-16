@@ -1,0 +1,52 @@
+{
+    "author": "Mohammed Alshehri (6afe)",
+    "bin": {
+        "cron-explain-kit": "./bin/cron-explain-kit.js"
+    },
+    "bugs": {
+        "url": "https://github.com/6afe/cron-explain-kit/issues"
+    },
+    "description": "Parse cron expressions, explain them in plain English, and compute next run times. Zero dependencies, ESM, TypeScript types, and a CLI.",
+    "engines": {
+        "node": ">=18"
+    },
+    "exports": {
+        ".": {
+            "default": "./src/index.js",
+            "types": "./src/index.d.ts"
+        }
+    },
+    "files": [
+        "src",
+        "bin",
+        "README.md",
+        "LICENSE"
+    ],
+    "homepage": "https://github.com/6afe/cron-explain-kit#readme",
+    "keywords": [
+        "cron",
+        "crontab",
+        "cron-expression",
+        "cron-parser",
+        "schedule",
+        "scheduler",
+        "next-run",
+        "explain"
+    ],
+    "license": "MIT",
+    "main": "./src/index.js",
+    "name": "cron-explain-kit",
+    "publishConfig": {
+        "access": "public"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/6afe/cron-explain-kit.git"
+    },
+    "scripts": {
+        "test": "node --test"
+    },
+    "type": "module",
+    "types": "./src/index.d.ts",
+    "version": "1.0.0"
+}

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>cron-explain-kit demo</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+  input { width: 100%; font-size: 1.1rem; padding: .6rem; font-family: ui-monospace, monospace; box-sizing: border-box; }
+  .explanation { font-size: 1.25rem; font-weight: 600; margin: 1rem 0; }
+  .error { color: #b00020; }
+  li { font-family: ui-monospace, monospace; }
+  .presets button { margin: .2rem .2rem .2rem 0; font-family: ui-monospace, monospace; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>cron-explain-kit</h1>
+<p>Type a cron expression to see what it means and when it runs next
+(local time). Serve this folder with any static server, e.g.
+<code>npx serve .</code></p>
+
+<input id="expr" value="0 9 * * 1-5" spellcheck="false" aria-label="Cron expression" />
+<div class="presets" id="presets"></div>
+<p class="explanation" id="explanation"></p>
+<h2>Next 5 runs</h2>
+<ul id="runs"></ul>
+
+<script type="module">
+  import { explainCron, nextRuns } from "../src/index.js";
+
+  const input = document.getElementById("expr");
+  const explanation = document.getElementById("explanation");
+  const runs = document.getElementById("runs");
+  const presets = document.getElementById("presets");
+
+  for (const preset of ["*/15 * * * *", "0 0 1 * 1", "30 4 1,15 * *", "@weekly", "0 0 29 2 *"]) {
+    const button = document.createElement("button");
+    button.textContent = preset;
+    button.onclick = () => { input.value = preset; render(); };
+    presets.appendChild(button);
+  }
+
+  function render() {
+    try {
+      explanation.textContent = explainCron(input.value);
+      explanation.classList.remove("error");
+      runs.innerHTML = nextRuns(input.value, { count: 5 })
+        .map((d) => `<li>${d.toString()}</li>`)
+        .join("");
+    } catch (error) {
+      explanation.textContent = error.message;
+      explanation.classList.add("error");
+      runs.innerHTML = "";
+    }
+  }
+
+  input.addEventListener("input", render);
+  render();
+</script>
+</body>
+</html>

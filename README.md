@@ -138,3 +138,9 @@ npm test   # node --test, no dependencies to install
 ## License
 
 [MIT](LICENSE)
+
+## What's new in 1.1.0
+
+Optional leading seconds field (`"30 0 9 * * 1-5"` = 09:00:30 on
+weekdays), plus `previousRuns(expr, { from, count })` and
+`nextRun(expr)`. Five-field expressions behave exactly as before.

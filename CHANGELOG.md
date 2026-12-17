@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+- Optional 6-field expressions with a leading seconds field
+  (Quartz-style), across parse/explain/match/next/previous.
+  5-field behavior and `parseCron` shape are unchanged.
+- New `previousRuns` (most recent first) and `nextRun`.
+- CLI: `prev` command and `--version` flag.
+
 ## 1.0.0
 
 - Initial release.

@@ -66,7 +66,7 @@ test("parseCron tolerates extra whitespace", () => {
 
 test("parseCron rejects wrong field counts", () => {
   assert.throws(() => parseCron("* * * *"), /expected 5 fields/);
-  assert.throws(() => parseCron("* * * * * *"), /expected 5 fields/);
+  assert.throws(() => parseCron("* * * * * * *"), /expected 5 fields/);
   assert.throws(() => parseCron(""), /non-empty/);
   assert.throws(() => parseCron(null), /non-empty/);
 });

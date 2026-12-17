@@ -40,6 +40,8 @@ const SHORTCUTS = {
   "@hourly": "0 * * * *",
 };
 
+const SECOND_FIELD = { key: "second", label: "second", min: 0, max: 59, names: null };
+
 const FIELDS = [
   { key: "minute", label: "minute", min: 0, max: 59, names: null },
   { key: "hour", label: "hour", min: 0, max: 23, names: null },
@@ -144,22 +146,29 @@ function parseInternal(expr) {
   }
 
   const parts = text.split(" ");
-  if (parts.length !== 5) {
+  // 5 fields (standard) or 6 with a leading seconds field (Quartz-style).
+  if (parts.length !== 5 && parts.length !== 6) {
     fail(
-      `expected 5 fields (minute hour day-of-month month day-of-week), got ${parts.length} in "${expr.trim()}"`,
+      `expected 5 fields (minute hour day-of-month month day-of-week) ` +
+        `or 6 with leading seconds, got ${parts.length} in "${expr.trim()}"`,
     );
   }
+  const hasSeconds = parts.length === 6;
+  const offset = hasSeconds ? 1 : 0;
 
   const fields = {};
+  if (hasSeconds) fields.second = parseField(parts[0], SECOND_FIELD);
   FIELDS.forEach((field, index) => {
-    fields[field.key] = parseField(parts[index], field);
+    fields[field.key] = parseField(parts[index + offset], field);
   });
 
   return {
     fields,
-    raw: parts,
-    domRestricted: parts[2] !== "*",
-    dowRestricted: parts[4] !== "*",
+    raw: parts.slice(offset),
+    rawSecond: hasSeconds ? parts[0] : null,
+    hasSeconds,
+    domRestricted: parts[2 + offset] !== "*",
+    dowRestricted: parts[4 + offset] !== "*",
   };
 }
 
@@ -193,6 +202,8 @@ export function matchesCron(expr, date) {
     throw new TypeError("date must be a valid Date or date string");
   }
   return (
+    (!parsed.hasSeconds ||
+      parsed.fields.second.includes(value.getSeconds())) &&
     parsed.fields.minute.includes(value.getMinutes()) &&
     parsed.fields.hour.includes(value.getHours()) &&
     parsed.fields.month.includes(value.getMonth() + 1) &&
@@ -202,13 +213,31 @@ export function matchesCron(expr, date) {
 
 /**
  * Compute the next `count` run times strictly after `from`.
+ * 6-field expressions resolve to the second; 5-field to the minute.
  *
  * @param {string} expr
  * @param {{from?: Date|string, count?: number}} [options]
- * @returns {Date[]} ascending, minute resolution, seconds zeroed.
+ * @returns {Date[]} ascending.
  * @throws {Error} if no run exists within ~5 years (e.g. "0 0 30 2 *").
  */
 export function nextRuns(expr, options = {}) {
+  return searchRuns(expr, options, 1);
+}
+
+/** The single next run time strictly after `from` (default: now). */
+export function nextRun(expr, options = {}) {
+  return nextRuns(expr, { ...options, count: 1 })[0];
+}
+
+/**
+ * Compute the previous `count` run times strictly before `from`,
+ * most recent first. Mirror of nextRuns (same ~5-year cap per run).
+ */
+export function previousRuns(expr, options = {}) {
+  return searchRuns(expr, options, -1);
+}
+
+function searchRuns(expr, options, dir) {
   const { from = new Date(), count = 5 } = options;
   if (!Number.isInteger(count) || count < 1) {
     throw new TypeError("count must be a positive integer");
@@ -220,48 +249,77 @@ export function nextRuns(expr, options = {}) {
 
   const parsed = parseInternal(expr);
   const { minute, hour, month } = parsed.fields;
+  const second = parsed.hasSeconds ? parsed.fields.second : [0];
 
-  // First candidate: the next whole minute strictly after `from`.
+  // First candidate: the next/previous whole unit strictly past `from`.
   const cursor = new Date(start);
-  cursor.setSeconds(0, 0);
-  cursor.setMinutes(cursor.getMinutes() + 1);
+  if (parsed.hasSeconds) {
+    cursor.setMilliseconds(0);
+    if (dir > 0 || cursor.getTime() === start.getTime()) {
+      cursor.setSeconds(cursor.getSeconds() + dir);
+    }
+  } else {
+    cursor.setSeconds(0, 0);
+    if (dir > 0 || cursor.getTime() === start.getTime()) {
+      cursor.setMinutes(cursor.getMinutes() + dir);
+    }
+  }
 
-  let deadline = new Date(start);
-  deadline.setFullYear(deadline.getFullYear() + 5);
+  const makeDeadline = (base) => {
+    const d = new Date(base);
+    d.setFullYear(d.getFullYear() + 5 * dir);
+    return d;
+  };
+  let deadline = makeDeadline(start);
 
   const results = [];
   while (results.length < count) {
-    if (cursor > deadline) {
-      fail(`no run time found within 5 years for "${expr.trim()}"`);
+    if (dir > 0 ? cursor > deadline : cursor < deadline) {
+      fail(
+        `no run time found within 5 years ${dir > 0 ? "after" : "before"} ` +
+          `the start for "${expr.trim()}"`,
+      );
     }
 
     if (!month.includes(cursor.getMonth() + 1)) {
-      // Jump to the 1st of next month, 00:00.
-      cursor.setDate(1);
-      cursor.setHours(0, 0, 0, 0);
-      cursor.setMonth(cursor.getMonth() + 1);
+      if (dir > 0) {
+        cursor.setDate(1);
+        cursor.setHours(0, 0, 0, 0);
+        cursor.setMonth(cursor.getMonth() + 1);
+      } else {
+        // Last second of the previous month.
+        cursor.setDate(0);
+        cursor.setHours(23, 59, parsed.hasSeconds ? 59 : 0, 0);
+      }
       continue;
     }
     if (!dayMatches(parsed, cursor)) {
-      cursor.setDate(cursor.getDate() + 1);
-      cursor.setHours(0, 0, 0, 0);
+      cursor.setDate(cursor.getDate() + dir);
+      if (dir > 0) cursor.setHours(0, 0, 0, 0);
+      else cursor.setHours(23, 59, parsed.hasSeconds ? 59 : 0, 0);
       continue;
     }
     if (!hour.includes(cursor.getHours())) {
-      cursor.setHours(cursor.getHours() + 1, 0, 0, 0);
+      if (dir > 0) cursor.setHours(cursor.getHours() + 1, 0, 0, 0);
+      else cursor.setHours(cursor.getHours() - 1, 59, parsed.hasSeconds ? 59 : 0, 0);
       continue;
     }
     if (!minute.includes(cursor.getMinutes())) {
-      cursor.setMinutes(cursor.getMinutes() + 1, 0, 0);
+      if (dir > 0) cursor.setMinutes(cursor.getMinutes() + 1, 0, 0);
+      else cursor.setMinutes(cursor.getMinutes() - 1, parsed.hasSeconds ? 59 : 0, 0);
+      continue;
+    }
+    if (!second.includes(cursor.getSeconds())) {
+      cursor.setSeconds(cursor.getSeconds() + dir, 0);
       continue;
     }
 
     results.push(new Date(cursor));
-    cursor.setMinutes(cursor.getMinutes() + 1);
+    if (parsed.hasSeconds) cursor.setSeconds(cursor.getSeconds() + dir);
+    else cursor.setMinutes(cursor.getMinutes() + dir);
     // Each subsequent run gets its own ~5-year search window, so rare
     // schedules (Feb 29) can return several runs spanning >5 years.
-    deadline = new Date(cursor);
-    deadline.setFullYear(deadline.getFullYear() + 5);
+    deadline = makeDeadline(cursor);
   }
   return results;
 }
@@ -357,7 +415,20 @@ export function explainCron(expr) {
   const parsed = parseInternal(expr);
   const { dayOfMonth, month, dayOfWeek } = parsed.fields;
 
-  const parts = [explainTime(parsed)];
+  let timeText = explainTime(parsed);
+  if (parsed.hasSeconds) {
+    const secs = parsed.fields.second;
+    const step = stepOf(parsed.rawSecond);
+    if (isFullRange(secs, 0, 59)) {
+      timeText = `Every second (${timeText.charAt(0).toLowerCase()}${timeText.slice(1)})`;
+    } else if (!(secs.length === 1 && secs[0] === 0)) {
+      const label = step && step > 1
+        ? `Every ${step} seconds`
+        : `At second ${joinList(secs.map(String))}`;
+      timeText = `${label}, ${timeText.charAt(0).toLowerCase()}${timeText.slice(1)}`;
+    }
+  }
+  const parts = [timeText];
 
   const domText = parsed.domRestricted
     ? `on day ${describeValues(dayOfMonth, String)} of the month`
@@ -388,4 +459,6 @@ export default {
   explainCron,
   nextRuns,
   matchesCron,
+  nextRun,
+  previousRuns,
 };

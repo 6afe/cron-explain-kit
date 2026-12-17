@@ -6,7 +6,7 @@
  *   cron-explain-kit next "0 9 * * 1-5" 5
  *   cron-explain-kit validate "0 9 * * 1-5"
  */
-import { explainCron, nextRuns, isValidCron } from "../src/index.js";
+import { explainCron, nextRuns, previousRuns, isValidCron } from "../src/index.js";
 
 const [command, expr, countArg] = process.argv.slice(2);
 
@@ -15,6 +15,7 @@ const usage = `cron-explain-kit — explain cron expressions and compute next ru
 Usage:
   cron-explain-kit explain "<expr>"        Plain-English explanation
   cron-explain-kit next "<expr>" [count]   Next run times (default 5)
+  cron-explain-kit prev "<expr>" [count]   Previous run times (default 5)
   cron-explain-kit validate "<expr>"       Exit 0 if valid, 1 if not
 
 Examples:
@@ -22,12 +23,16 @@ Examples:
   cron-explain-kit next "*/15 * * * *" 4
   cron-explain-kit next "@daily"`;
 
+if (command === "--version" || command === "-v") {
+  console.log("1.1.0");
+  process.exit(0);
+}
 if (!command || command === "--help" || command === "-h") {
   console.log(usage);
   process.exit(command ? 0 : 1);
 }
 
-if (!["explain", "next", "validate"].includes(command) || !expr) {
+if (!["explain", "next", "prev", "validate"].includes(command) || !expr) {
   console.error(usage);
   process.exit(1);
 }
@@ -48,7 +53,8 @@ try {
       console.error("count must be a positive integer");
       process.exit(1);
     }
-    for (const date of nextRuns(expr, { count })) {
+    const runs = command === "prev" ? previousRuns : nextRuns;
+    for (const date of runs(expr, { count })) {
       console.log(date.toString());
     }
   }

@@ -1,4 +1,6 @@
 export interface CronFields {
+  /** Matching seconds, 0-59 — only present for 6-field expressions. */
+  second?: number[];
   /** Matching minutes, 0-59, sorted. */
   minute: number[];
   /** Matching hours, 0-23, sorted. */
@@ -41,6 +43,8 @@ export declare function explainCron(expr: string): string;
  * Throws if no run exists within ~5 years.
  */
 export declare function nextRuns(expr: string, options?: NextRunsOptions): Date[];
+export declare function nextRun(expr: string, options?: NextRunsOptions): Date;
+export declare function previousRuns(expr: string, options?: NextRunsOptions): Date[];
 
 /** True when `date` matches the expression (seconds ignored, local time). */
 export declare function matchesCron(expr: string, date: Date | string): boolean;
@@ -51,5 +55,7 @@ declare const cronExplainKit: {
   explainCron: typeof explainCron;
   nextRuns: typeof nextRuns;
   matchesCron: typeof matchesCron;
+  nextRun: typeof nextRun;
+  previousRuns: typeof previousRuns;
 };
 export default cronExplainKit;

@@ -1,16 +1,16 @@
-# mawqit · موقّت
+# mawid · موعد
 
-> **mawqit** (موقّت, "appointed time") — cron expressions in plain words.
+> **mawid** (موعد, "appointment") — cron expressions in plain words.
 > Formerly `cron-explain-kit`; same API, new name. The old package name
 > and `cron-explain-kit` CLI alias still work, but new installs should
-> use `mawqit`.
+> use `mawid`.
 
 Parse cron expressions, explain them in plain English, and compute next
 run times. Zero dependencies, ESM, TypeScript types included, works in
 Node ≥ 18 and in browsers.
 
 ```js
-import { explainCron, nextRuns } from "mawqit";
+import { explainCron, nextRuns } from "mawid";
 
 explainCron("0 9 * * 1-5");
 // "At 09:00, Monday through Friday"
@@ -22,7 +22,7 @@ nextRuns("0 9 * * 1-5", { count: 3 });
 ## Install
 
 ```bash
-npm install mawqit
+npm install mawid
 ```
 
 ## Why?
@@ -47,7 +47,7 @@ import {
   explainCron,
   nextRuns,
   matchesCron,
-} from "mawqit";
+} from "mawid";
 
 parseCron("*/15 9-17 * * MON-FRI");
 // {
@@ -123,30 +123,30 @@ Shortcuts: `@hourly`, `@daily`, `@midnight`, `@weekly`, `@monthly`,
 ## CLI
 
 ```bash
-npx mawqit explain "0 9 * * 1-5"
+npx mawid explain "0 9 * * 1-5"
 # At 09:00, Monday through Friday
 
-npx mawqit next "*/15 * * * *" 4
+npx mawid next "*/15 * * * *" 4
 # next four run times, one per line
 
-npx mawqit validate "0 9 * * 1-5"
+npx mawid validate "0 9 * * 1-5"
 # Valid: At 09:00, Monday through Friday   (exit code 0)
 
-npx mawqit validate "0 24 * * MOND"
+npx mawid validate "0 24 * * MOND"
 # Invalid: hour value 24 is out of range (0-23)
 # Suggestion: closest valid expression: "0 23 * * MON" (At 23:00, Monday)
 
-npx mawqit next "0 9 * * 1-5" 3 --tz Asia/Riyadh
+npx mawid next "0 9 * * 1-5" 3 --tz Asia/Riyadh
 # next three weekday 09:00s in Riyadh, as ISO instants
 
-npx mawqit build --minute 0 --hour 9 --dow 1-5
+npx mawid build --minute 0 --hour 9 --dow 1-5
 # 0 9 * * 1-5
 ```
 
 ## Timezones
 
 ```js
-import { nextRunsInTimezone, validateCron, buildCron } from "mawqit";
+import { nextRunsInTimezone, validateCron, buildCron } from "mawid";
 
 nextRunsInTimezone("0 9 * * 1-5", { timeZone: "Asia/Riyadh", count: 3 });
 // weekday 09:00 in Riyadh, wherever your server lives
@@ -172,7 +172,7 @@ npm test   # node --test, no dependencies to install
 
 ## What's new in 1.2.0
 
-**Rebrand: `cron-explain-kit` is now `mawqit`** (the old CLI name
+**Rebrand: `cron-explain-kit` is now `mawid`** (the old CLI name
 remains as an alias). New: timezone-aware runs
 (`nextRunsInTimezone` / `previousRunsInTimezone` /
 `matchesCronInTimezone`, DST-aware), `validateCron` with fix

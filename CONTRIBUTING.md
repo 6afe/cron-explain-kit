@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in mawqit!
+Thanks for your interest in mawid!
 
 ## Development
 
@@ -8,7 +8,7 @@ No dependencies to install:
 
 ```bash
 npm test   # node --test
-node bin/mawqit.js explain "0 9 * * 1-5"
+node bin/mawid.js explain "0 9 * * 1-5"
 ```
 
 ## Guidelines

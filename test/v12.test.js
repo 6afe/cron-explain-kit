@@ -87,8 +87,8 @@ test("buildCron builds and validates expressions from named parts", () => {
   assert.throws(() => buildCron({ minute: "99" }), /out of range/);
 });
 
-test("mawqit CLI: --tz, validate suggestions, build, legacy alias", () => {
-  const bin = new URL("../bin/mawqit.js", import.meta.url).pathname;
+test("mawid CLI: --tz, validate suggestions, build, legacy alias", () => {
+  const bin = new URL("../bin/mawid.js", import.meta.url).pathname;
   const legacy = new URL("../bin/cron-explain-kit.js", import.meta.url).pathname;
   const next = execFileSync("node", [bin, "next", "0 9 * * *", "1", "--tz", "Asia/Riyadh"], { encoding: "utf8" });
   assert.match(next.trim(), /T06:00:00\.000Z$/);

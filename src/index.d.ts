@@ -108,7 +108,7 @@ export interface CronSpec {
 /** Build (and validate) a cron expression from named parts. */
 export declare function buildCron(spec?: CronSpec): string;
 
-declare const mawqit: {
+declare const mawid: {
   parseCron: typeof parseCron;
   isValidCron: typeof isValidCron;
   explainCron: typeof explainCron;
@@ -122,4 +122,4 @@ declare const mawqit: {
   validateCron: typeof validateCron;
   buildCron: typeof buildCron;
 };
-export default mawqit;
+export default mawid;

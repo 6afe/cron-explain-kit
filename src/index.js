@@ -1,5 +1,5 @@
 /**
- * mawqit · موقّت (formerly cron-explain-kit)
+ * mawid · موعد (formerly cron-explain-kit)
  * Parse cron expressions, explain them in plain English, and compute
  * next run times — in local time or any IANA timezone. Zero
  * dependencies, ESM, Node >= 18 (also runs in browsers).

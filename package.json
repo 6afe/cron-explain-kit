@@ -1,13 +1,13 @@
 {
   "author": "Mohammed Alshehri (6afe)",
   "bin": {
-    "mawqit": "./bin/mawqit.js",
+    "mawid": "./bin/mawid.js",
     "cron-explain-kit": "./bin/cron-explain-kit.js"
   },
   "bugs": {
     "url": "https://github.com/6afe/cron-explain-kit/issues"
   },
-  "description": "mawqit (موقّت, \"appointed time\") — cron expressions in plain words: parse, explain, validate with fix suggestions, build from named parts, and compute next runs in any IANA timezone. Formerly cron-explain-kit. Zero dependencies, ESM, TypeScript types, and a CLI.",
+  "description": "mawid (موعد, \"appointment\") — cron expressions in plain words: parse, explain, validate with fix suggestions, build from named parts, and compute next runs in any IANA timezone. Formerly cron-explain-kit. Zero dependencies, ESM, TypeScript types, and a CLI.",
   "engines": {
     "node": ">=18"
   },
@@ -25,7 +25,7 @@
   ],
   "homepage": "https://github.com/6afe/cron-explain-kit#readme",
   "keywords": [
-    "mawqit",
+    "mawid",
     "cron",
     "crontab",
     "cron-expression",
@@ -40,7 +40,7 @@
   ],
   "license": "MIT",
   "main": "./src/index.js",
-  "name": "mawqit",
+  "name": "mawid",
   "publishConfig": {
     "access": "public"
   },

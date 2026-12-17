@@ -2,8 +2,7 @@
 
 ## 1.2.0
 
-- **Rebrand: `cron-explain-kit` is now `mawqit`** (موقّت, "appointed
-  time"). Same API; the `cron-explain-kit` CLI name remains as an alias.
+- **Rebrand: `cron-explain-kit` is now `mawid`** (موعد, "appointment"). Same API; the `cron-explain-kit` CLI name remains as an alias.
 - Timezone-aware runs: `nextRunsInTimezone`,
   `previousRunsInTimezone`, `matchesCronInTimezone` (IANA zones via
   Intl, DST-aware: gap wall times skipped, fall-back times fire once).

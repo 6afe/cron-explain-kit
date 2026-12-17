@@ -1,8 +1,8 @@
 /**
- * cron-explain-kit
+ * mawqit · موقّت (formerly cron-explain-kit)
  * Parse cron expressions, explain them in plain English, and compute
- * next run times. Zero dependencies, ESM, Node >= 18 (also runs in
- * browsers — only standard Date/Intl-free logic is used).
+ * next run times — in local time or any IANA timezone. Zero
+ * dependencies, ESM, Node >= 18 (also runs in browsers).
  *
  * Semantics follow Vixie cron (the crontab on Linux):
  *  - Five fields: minute hour day-of-month month day-of-week.
@@ -453,6 +453,381 @@ export function explainCron(expr) {
   return parts.join(", ");
 }
 
+/* ------------------------------------------------------------------ */
+/* Timezone-aware runs (IANA zones via Intl, still zero dependencies) */
+/* ------------------------------------------------------------------ */
+
+const formatterCache = new Map();
+
+function zonedFormatter(timeZone) {
+  if (typeof timeZone !== "string" || timeZone.trim() === "") {
+    throw new TypeError("timeZone must be an IANA timezone name like \"Asia/Riyadh\"");
+  }
+  let formatter = formatterCache.get(timeZone);
+  if (!formatter) {
+    try {
+      formatter = new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", second: "2-digit",
+        hourCycle: "h23",
+      });
+    } catch {
+      throw new TypeError(`unknown timezone: ${timeZone} (use an IANA name like Asia/Riyadh)`);
+    }
+    formatterCache.set(timeZone, formatter);
+  }
+  return formatter;
+}
+
+/** Wall-clock components of an instant in `timeZone`. */
+function wallParts(date, timeZone) {
+  const parts = {};
+  for (const part of zonedFormatter(timeZone).formatToParts(date)) {
+    if (part.type !== "literal") parts[part.type] = Number(part.value);
+  }
+  // Some environments report midnight as hour 24 with h23; normalize.
+  if (parts.hour === 24) parts.hour = 0;
+  return parts; // { year, month, day, hour, minute, second }
+}
+
+function sameWall(a, b) {
+  return a.year === b.year && a.month === b.month && a.day === b.day &&
+    a.hour === b.hour && a.minute === b.minute && a.second === b.second;
+}
+
+/**
+ * Instant (ms) whose wall clock in `timeZone` reads exactly `wall`,
+ * or null when that wall time never occurs (spring-forward gap).
+ * Ambiguous wall times (fall-back) resolve to their first occurrence,
+ * so a schedule fires once, not twice.
+ */
+function wallToUtcMs(wall, timeZone) {
+  const target = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second);
+  let guess = target;
+  for (let i = 0; i < 4; i++) {
+    const seen = wallParts(new Date(guess), timeZone);
+    const seenAsUtc = Date.UTC(seen.year, seen.month - 1, seen.day, seen.hour, seen.minute, seen.second);
+    const diff = target - seenAsUtc;
+    if (diff === 0) break;
+    guess += diff;
+  }
+  if (!sameWall(wallParts(new Date(guess), timeZone), wall)) return null; // gap
+  // Fall-back ambiguity: an earlier instant may read the same wall time.
+  for (const delta of [30 * 60_000, 60 * 60_000, 2 * 60 * 60_000]) {
+    if (sameWall(wallParts(new Date(guess - delta), timeZone), wall)) {
+      return guess - delta;
+    }
+  }
+  return guess;
+}
+
+function zonedRuns(expr, options, dir) {
+  const { timeZone, from = new Date(), count = 5 } = options ?? {};
+  zonedFormatter(timeZone); // validates early with a clear error
+  if (!Number.isInteger(count) || count < 1) {
+    throw new TypeError("count must be a positive integer");
+  }
+  const start = from instanceof Date ? new Date(from) : new Date(from);
+  if (Number.isNaN(start.getTime())) {
+    throw new TypeError("from must be a valid Date or date string");
+  }
+  parseInternal(expr); // validate before searching
+
+  // Search in "wall-clock space": a fake local Date whose components
+  // read like the zoned wall clock, then convert each hit back.
+  const wall = wallParts(start, timeZone);
+  let cursor = new Date(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second);
+  const results = [];
+  for (let batch = 0; batch < 200 && results.length < count; batch++) {
+    const wanted = count - results.length + 4; // buffer for gap/filtered hits
+    const candidates = searchRuns(expr, { from: cursor, count: wanted }, dir);
+    for (const candidate of candidates) {
+      const candidateWall = {
+        year: candidate.getFullYear(), month: candidate.getMonth() + 1,
+        day: candidate.getDate(), hour: candidate.getHours(),
+        minute: candidate.getMinutes(), second: candidate.getSeconds(),
+      };
+      const ms = wallToUtcMs(candidateWall, timeZone);
+      if (ms === null) continue; // wall time skipped by a DST jump
+      if (dir > 0 ? ms <= start.getTime() : ms >= start.getTime()) continue;
+      if (results.length && (dir > 0 ? ms <= results[results.length - 1].getTime()
+                                      : ms >= results[results.length - 1].getTime())) continue;
+      results.push(new Date(ms));
+      if (results.length === count) break;
+    }
+    cursor = candidates[candidates.length - 1];
+  }
+  if (results.length < count) {
+    fail(`no run time found within 5 years ${dir > 0 ? "after" : "before"} the start for "${String(expr).trim()}" in ${timeZone}`);
+  }
+  return results;
+}
+
+/**
+ * Next `count` run times strictly after `from`, interpreting the
+ * expression in the given IANA `timeZone` (e.g. "Asia/Riyadh",
+ * "America/New_York") instead of local time. Returns real `Date`s
+ * (UTC instants) whose wall clock in that zone matches the schedule.
+ * Wall times that fall in a spring-forward gap are skipped;
+ * ambiguous fall-back times fire once, at their first occurrence.
+ */
+export function nextRunsInTimezone(expr, options = {}) {
+  return zonedRuns(expr, options, 1);
+}
+
+/** Previous run times in an IANA timezone, most recent first. */
+export function previousRunsInTimezone(expr, options = {}) {
+  return zonedRuns(expr, options, -1);
+}
+
+/** True when `date` matches `expr` read in the given IANA timezone. */
+export function matchesCronInTimezone(expr, date, timeZone) {
+  const value = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(value.getTime())) {
+    throw new TypeError("date must be a valid Date or date string");
+  }
+  const wall = wallParts(value, timeZone);
+  const fake = new Date(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second);
+  return matchesCron(expr, fake);
+}
+
+/* ------------------------------------------------------------------ */
+/* Validation with actionable suggestions                             */
+/* ------------------------------------------------------------------ */
+
+function levenshtein(a, b) {
+  const rows = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) rows[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      rows[i][j] = Math.min(
+        rows[i - 1][j] + 1,
+        rows[i][j - 1] + 1,
+        rows[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    }
+  }
+  return rows[a.length][b.length];
+}
+
+function closestName(token, names) {
+  let best = null;
+  let bestDistance = Infinity;
+  for (const name of Object.keys(names)) {
+    const distance = levenshtein(token.toUpperCase(), name);
+    if (distance < bestDistance) { best = name; bestDistance = distance; }
+  }
+  return bestDistance <= 2 ? best : null;
+}
+
+/**
+ * Validate without throwing, and explain how to fix what's wrong.
+ *
+ * @returns {{valid: boolean, errors: string[], warnings: string[],
+ *   suggestions: string[], explanation: string|null}}
+ * Warnings flag schedules that parse but surprise: the DOM/DOW OR
+ * rule, `*\/1`, steps wider than the field, and dates that can
+ * never occur (e.g. February 30 — reported as an error).
+ */
+export function validateCron(expr) {
+  const errors = [];
+  const warnings = [];
+  const suggestions = [];
+  const done = () => ({
+    valid: errors.length === 0,
+    errors, warnings, suggestions,
+    explanation: errors.length === 0 ? explainCron(expr) : null,
+  });
+
+  if (typeof expr !== "string" || expr.trim() === "") {
+    errors.push("expression must be a non-empty string");
+    suggestions.push('try "0 9 * * 1-5" (09:00 on weekdays) or "@daily"');
+    return done();
+  }
+  const text = expr.trim().replace(/\s+/g, " ");
+
+  if (text.startsWith("@")) {
+    if (SHORTCUTS[text.toLowerCase()]) return done();
+    errors.push(`unknown shortcut "${text}"`);
+    const names = Object.fromEntries(Object.keys(SHORTCUTS).map((k) => [k.slice(1).toUpperCase(), 1]));
+    const close = closestName(text.slice(1), names);
+    if (close) suggestions.push(`did you mean "@${close.toLowerCase()}"?`);
+    suggestions.push(`supported shortcuts: ${Object.keys(SHORTCUTS).join(", ")}`);
+    return done();
+  }
+
+  const parts = text.split(" ");
+  if (parts.length === 4) {
+    errors.push("expected 5 fields (minute hour day-of-month month day-of-week), got 4");
+    suggestions.push(`missing a field — e.g. "${text} *" adds "every day of week", or "* ${text}" adds "every minute"`);
+    return done();
+  }
+  if (parts.length === 7) {
+    errors.push("expected 5 fields (or 6 with leading seconds), got 7");
+    suggestions.push(`Quartz-style year fields are not supported — drop the last field: "${parts.slice(0, 6).join(" ")}"`);
+    return done();
+  }
+  if (parts.length !== 5 && parts.length !== 6) {
+    errors.push(`expected 5 fields (minute hour day-of-month month day-of-week) or 6 with leading seconds, got ${parts.length}`);
+    return done();
+  }
+
+  const hasSeconds = parts.length === 6;
+  const fieldDefs = hasSeconds ? [SECOND_FIELD, ...FIELDS] : FIELDS;
+  const fixedParts = [...parts];
+  let changed = false;
+
+  fieldDefs.forEach((field, index) => {
+    const fixedItems = parts[index].split(",").map((item) => {
+      const [rangePart, stepPart] = item.split("/");
+      if (stepPart !== undefined) {
+        const step = Number(stepPart);
+        if (Number.isInteger(step) && step === 1 && rangePart === "*") {
+          warnings.push(`${field.label} "*/1" is redundant — "*" means the same`);
+        } else if (Number.isInteger(step) && step > field.max - field.min + 1) {
+          warnings.push(`${field.label} step ${step} is wider than the whole ${field.min}-${field.max} range; only the first value will ever match`);
+        }
+      }
+      const fixToken = (token) => {
+        if (/^[A-Za-z]+$/.test(token) && field.names && !(token.toUpperCase() in field.names)) {
+          const close = closestName(token, field.names);
+          if (close) {
+            suggestions.push(`"${token}" is not a ${field.label} name — did you mean "${close}"?`);
+            changed = true;
+            return close;
+          }
+          return token;
+        }
+        if (/^\d+$/.test(token)) {
+          const value = Number(token);
+          if (value < field.min || value > field.max) {
+            const clamped = Math.min(field.max, Math.max(field.min, value));
+            suggestions.push(`${field.label} value ${value} is out of range (${field.min}-${field.max}) — closest valid value is ${clamped}`);
+            changed = true;
+            return String(clamped);
+          }
+        }
+        return token;
+      };
+      let fixedRange = rangePart;
+      if (rangePart.includes("-")) {
+        const [lo, hi] = rangePart.split("-").map(fixToken);
+        const loValue = field.names?.[lo.toUpperCase()] ?? Number(lo);
+        const hiValue = field.names?.[hi.toUpperCase()] ?? Number(hi);
+        if (Number.isFinite(loValue) && Number.isFinite(hiValue) && loValue > hiValue) {
+          suggestions.push(`${field.label} range "${rangePart}" starts after it ends — did you mean "${hi}-${lo}"?`);
+          changed = true;
+          fixedRange = `${hi}-${lo}`;
+        } else {
+          fixedRange = `${lo}-${hi}`;
+        }
+      } else if (rangePart !== "*") {
+        fixedRange = fixToken(rangePart);
+      }
+      return stepPart === undefined ? fixedRange : `${fixedRange}/${stepPart}`;
+    });
+    fixedParts[index] = fixedItems.join(",");
+  });
+  if (changed && isValidCron(fixedParts.join(" "))) {
+    suggestions.push(`closest valid expression: "${fixedParts.join(" ")}" (${explainCron(fixedParts.join(" "))})`);
+  }
+
+  let parsed;
+  try {
+    parsed = parseInternal(text);
+  } catch (error) {
+    errors.push(error.message.replace(/^Invalid cron expression: /, ""));
+    return done();
+  }
+
+  if (parsed.domRestricted && parsed.dowRestricted) {
+    warnings.push("both day-of-month and day-of-week are restricted: Vixie cron runs when EITHER matches (OR rule), not when both do");
+  }
+  // Dates that can never occur (only when the day is pinned by
+  // day-of-month alone — with the OR rule a weekday can still fire).
+  if (parsed.domRestricted && !parsed.dowRestricted) {
+    const monthLengths = { 1: 31, 2: 29, 3: 31, 4: 30, 5: 31, 6: 30, 7: 31, 8: 31, 9: 30, 10: 31, 11: 30, 12: 31 };
+    const possible = parsed.fields.month.some((month) =>
+      parsed.fields.dayOfMonth.some((day) => day <= monthLengths[month]));
+    if (!possible) {
+      errors.push("this date can never occur (e.g. February 30), so the job would never run");
+      suggestions.push("check the day-of-month against the month lengths; February has 29 days only in leap years");
+    }
+  }
+  return done();
+}
+
+/* ------------------------------------------------------------------ */
+/* Cron builder                                                       */
+/* ------------------------------------------------------------------ */
+
+function buildField(value, field) {
+  if (value === undefined || value === null || value === "*") return "*";
+  if (typeof value === "number") {
+    if (!Number.isInteger(value) || value < field.min || value > field.max) {
+      throw new RangeError(`${field.label} must be an integer between ${field.min} and ${field.max}`);
+    }
+    return String(value);
+  }
+  if (typeof value === "string") return value.trim();
+  if (Array.isArray(value)) {
+    if (value.length === 0) throw new RangeError(`${field.label} list must not be empty`);
+    return value.map((item) => buildField(item, field)).join(",");
+  }
+  if (typeof value === "object") {
+    const step = value.every ?? value.step;
+    const from = value.from ?? (Array.isArray(value.range) ? value.range[0] : undefined);
+    const to = value.to ?? (Array.isArray(value.range) ? value.range[1] : undefined);
+    if (from !== undefined && to !== undefined) {
+      const range = `${buildField(from, field)}-${buildField(to, field)}`;
+      return step === undefined ? range : `${range}/${step}`;
+    }
+    if (step !== undefined) {
+      if (!Number.isInteger(step) || step < 1) {
+        throw new RangeError(`${field.label} step must be a positive integer`);
+      }
+      return from === undefined ? `*/${step}` : `${buildField(from, field)}/${step}`;
+    }
+  }
+  throw new TypeError(`${field.label} must be a number, string, array, or { every } / { from, to, step } object`);
+}
+
+/**
+ * Build a cron expression from named parts instead of counting
+ * asterisks. Each field accepts a number, a cron string ("1-5",
+ * "MON-FRI"), an array ([1, 15]), `{ every: 15 }`, or
+ * `{ from: 9, to: 17, step: 2 }`. Omitted fields default to "*";
+ * pass `second` for a 6-field expression. The result is validated
+ * before it is returned.
+ *
+ * @example
+ * buildCron({ minute: 0, hour: 9, dayOfWeek: "1-5" }) // "0 9 * * 1-5"
+ * buildCron({ minute: { every: 15 }, hour: { from: 9, to: 17 } })
+ */
+export function buildCron(spec = {}) {
+  if (!spec || typeof spec !== "object" || Array.isArray(spec)) {
+    throw new TypeError("spec must be an object like { minute: 0, hour: 9, dayOfWeek: '1-5' }");
+  }
+  const pick = (...keys) => {
+    for (const key of keys) if (spec[key] !== undefined) return spec[key];
+    return undefined;
+  };
+  const fields = [
+    buildField(pick("minute", "minutes"), FIELDS[0]),
+    buildField(pick("hour", "hours"), FIELDS[1]),
+    buildField(pick("dayOfMonth", "dom", "day"), FIELDS[2]),
+    buildField(pick("month", "months"), FIELDS[3]),
+    buildField(pick("dayOfWeek", "dow", "weekday", "weekdays"), FIELDS[4]),
+  ];
+  const second = pick("second", "seconds");
+  const expr = second === undefined
+    ? fields.join(" ")
+    : `${buildField(second, SECOND_FIELD)} ${fields.join(" ")}`;
+  parseInternal(expr); // throws a descriptive error on a bad spec
+  return expr;
+}
+
 export default {
   parseCron,
   isValidCron,
@@ -461,4 +836,9 @@ export default {
   matchesCron,
   nextRun,
   previousRuns,
+  nextRunsInTimezone,
+  previousRunsInTimezone,
+  matchesCronInTimezone,
+  validateCron,
+  buildCron,
 };

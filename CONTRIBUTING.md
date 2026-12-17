@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in cron-explain-kit!
+Thanks for your interest in mawqit!
 
 ## Development
 
@@ -8,7 +8,7 @@ No dependencies to install:
 
 ```bash
 npm test   # node --test
-node bin/cron-explain-kit.js explain "0 9 * * 1-5"
+node bin/mawqit.js explain "0 9 * * 1-5"
 ```
 
 ## Guidelines

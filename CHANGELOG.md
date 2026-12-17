@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.0
+
+- **Rebrand: `cron-explain-kit` is now `mawqit`** (موقّت, "appointed
+  time"). Same API; the `cron-explain-kit` CLI name remains as an alias.
+- Timezone-aware runs: `nextRunsInTimezone`,
+  `previousRunsInTimezone`, `matchesCronInTimezone` (IANA zones via
+  Intl, DST-aware: gap wall times skipped, fall-back times fire once).
+- `validateCron` — never throws; errors with fix suggestions
+  (name typos, out-of-range clamping, reversed ranges), warnings
+  (DOM/DOW OR rule, `*/1`), and impossible-date detection (Feb 30).
+- `buildCron` — build expressions from named parts.
+- CLI: `--tz` for next/prev, suggestion-printing `validate`, `build`.
+
 ## 1.1.0
 
 - Optional 6-field expressions with a leading seconds field

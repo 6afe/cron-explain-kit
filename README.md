@@ -1,11 +1,16 @@
-# cron-explain-kit
+# mawqit · موقّت
+
+> **mawqit** (موقّت, "appointed time") — cron expressions in plain words.
+> Formerly `cron-explain-kit`; same API, new name. The old package name
+> and `cron-explain-kit` CLI alias still work, but new installs should
+> use `mawqit`.
 
 Parse cron expressions, explain them in plain English, and compute next
 run times. Zero dependencies, ESM, TypeScript types included, works in
 Node ≥ 18 and in browsers.
 
 ```js
-import { explainCron, nextRuns } from "cron-explain-kit";
+import { explainCron, nextRuns } from "mawqit";
 
 explainCron("0 9 * * 1-5");
 // "At 09:00, Monday through Friday"
@@ -17,7 +22,7 @@ nextRuns("0 9 * * 1-5", { count: 3 });
 ## Install
 
 ```bash
-npm install cron-explain-kit
+npm install mawqit
 ```
 
 ## Why?
@@ -42,7 +47,7 @@ import {
   explainCron,
   nextRuns,
   matchesCron,
-} from "cron-explain-kit";
+} from "mawqit";
 
 parseCron("*/15 9-17 * * MON-FRI");
 // {
@@ -75,6 +80,9 @@ matchesCron("0 9 * * 1-5", new Date()); // boolean, seconds ignored
 | `explainCron(expr)` | Plain-English sentence describing the schedule. |
 | `nextRuns(expr, { from, count })` | Next `count` (default 5) run times strictly after `from` (default now), as `Date[]` in local time. Throws if none exists within ~5 years. |
 | `matchesCron(expr, date)` | Whether `date` matches (seconds ignored, local time). |
+| `nextRunsInTimezone(expr, { timeZone, from, count })` | Next runs read in an IANA timezone (e.g. `"Asia/Riyadh"`), DST-aware. Also `previousRunsInTimezone`, `matchesCronInTimezone`. |
+| `validateCron(expr)` | Never throws: `{ valid, errors, warnings, suggestions, explanation }` — fix suggestions for typos, out-of-range values, impossible dates (Feb 30), and the DOM/DOW OR rule. |
+| `buildCron(spec)` | Build an expression from named parts: `buildCron({ minute: 0, hour: 9, dow: "1-5" })` → `"0 9 * * 1-5"`. Fields accept numbers, strings, arrays, `{ every }`, `{ from, to, step }`. |
 
 ## Cron syntax
 
@@ -104,24 +112,47 @@ Shortcuts: `@hourly`, `@daily`, `@midnight`, `@weekly`, `@monthly`,
 
 ### Semantics notes
 
-- **Local time**, like system cron. There is no timezone option in
-  v1.0.0 — convert before/after if you need UTC schedules.
+- **Local time** by default, like system cron. For a specific IANA
+  timezone use `nextRunsInTimezone` (below) — DST gaps are skipped
+  and ambiguous fall-back times fire once.
 - **DOM/DOW OR rule**: if both day-of-month and day-of-week are
   restricted (not `*`), a day matches when either field matches.
-- Seconds-level (6-field) expressions and `@reboot` are not supported;
-  they throw a clear error.
+- Seconds-level (6-field) expressions are supported; `@reboot` is
+  not and throws a clear error.
 
 ## CLI
 
 ```bash
-npx cron-explain-kit explain "0 9 * * 1-5"
+npx mawqit explain "0 9 * * 1-5"
 # At 09:00, Monday through Friday
 
-npx cron-explain-kit next "*/15 * * * *" 4
+npx mawqit next "*/15 * * * *" 4
 # next four run times, one per line
 
-npx cron-explain-kit validate "0 9 * * 1-5"
+npx mawqit validate "0 9 * * 1-5"
 # Valid: At 09:00, Monday through Friday   (exit code 0)
+
+npx mawqit validate "0 24 * * MOND"
+# Invalid: hour value 24 is out of range (0-23)
+# Suggestion: closest valid expression: "0 23 * * MON" (At 23:00, Monday)
+
+npx mawqit next "0 9 * * 1-5" 3 --tz Asia/Riyadh
+# next three weekday 09:00s in Riyadh, as ISO instants
+
+npx mawqit build --minute 0 --hour 9 --dow 1-5
+# 0 9 * * 1-5
+```
+
+## Timezones
+
+```js
+import { nextRunsInTimezone, validateCron, buildCron } from "mawqit";
+
+nextRunsInTimezone("0 9 * * 1-5", { timeZone: "Asia/Riyadh", count: 3 });
+// weekday 09:00 in Riyadh, wherever your server lives
+
+validateCron("0 0 30 2 *").errors;
+// ["this date can never occur (e.g. February 30), so the job would never run"]
 ```
 
 ## Demo
@@ -139,8 +170,12 @@ npm test   # node --test, no dependencies to install
 
 [MIT](LICENSE)
 
-## What's new in 1.1.0
+## What's new in 1.2.0
 
-Optional leading seconds field (`"30 0 9 * * 1-5"` = 09:00:30 on
-weekdays), plus `previousRuns(expr, { from, count })` and
-`nextRun(expr)`. Five-field expressions behave exactly as before.
+**Rebrand: `cron-explain-kit` is now `mawqit`** (the old CLI name
+remains as an alias). New: timezone-aware runs
+(`nextRunsInTimezone` / `previousRunsInTimezone` /
+`matchesCronInTimezone`, DST-aware), `validateCron` with fix
+suggestions and impossible-date detection, and `buildCron` for
+building expressions from named parts. CLI gains `--tz`,
+suggestion-printing `validate`, and `build`.

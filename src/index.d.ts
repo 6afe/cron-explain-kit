@@ -49,7 +49,66 @@ export declare function previousRuns(expr: string, options?: NextRunsOptions): D
 /** True when `date` matches the expression (seconds ignored, local time). */
 export declare function matchesCron(expr: string, date: Date | string): boolean;
 
-declare const cronExplainKit: {
+export interface ZonedRunsOptions extends NextRunsOptions {
+  /** IANA timezone name, e.g. "Asia/Riyadh" or "America/New_York". */
+  timeZone: string;
+}
+
+/**
+ * Next run times interpreting the expression in an IANA timezone.
+ * Spring-forward gap wall times are skipped; ambiguous fall-back
+ * times fire once, at their first occurrence.
+ */
+export declare function nextRunsInTimezone(
+  expr: string,
+  options: ZonedRunsOptions,
+): Date[];
+export declare function previousRunsInTimezone(
+  expr: string,
+  options: ZonedRunsOptions,
+): Date[];
+export declare function matchesCronInTimezone(
+  expr: string,
+  date: Date | string,
+  timeZone: string,
+): boolean;
+
+export interface CronValidation {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+  suggestions: string[];
+  explanation: string | null;
+}
+
+/** Validate without throwing; errors come with fix suggestions. */
+export declare function validateCron(expr: string): CronValidation;
+
+export type CronFieldSpec =
+  | number
+  | string
+  | Array<number | string>
+  | { every: number; from?: number | string }
+  | { from: number | string; to: number | string; step?: number }
+  | { range: [number | string, number | string]; step?: number };
+
+export interface CronSpec {
+  second?: CronFieldSpec;
+  minute?: CronFieldSpec;
+  hour?: CronFieldSpec;
+  dayOfMonth?: CronFieldSpec;
+  /** Alias of dayOfMonth. */
+  dom?: CronFieldSpec;
+  month?: CronFieldSpec;
+  dayOfWeek?: CronFieldSpec;
+  /** Alias of dayOfWeek. */
+  dow?: CronFieldSpec;
+}
+
+/** Build (and validate) a cron expression from named parts. */
+export declare function buildCron(spec?: CronSpec): string;
+
+declare const mawqit: {
   parseCron: typeof parseCron;
   isValidCron: typeof isValidCron;
   explainCron: typeof explainCron;
@@ -57,5 +116,10 @@ declare const cronExplainKit: {
   matchesCron: typeof matchesCron;
   nextRun: typeof nextRun;
   previousRuns: typeof previousRuns;
+  nextRunsInTimezone: typeof nextRunsInTimezone;
+  previousRunsInTimezone: typeof previousRunsInTimezone;
+  matchesCronInTimezone: typeof matchesCronInTimezone;
+  validateCron: typeof validateCron;
+  buildCron: typeof buildCron;
 };
-export default cronExplainKit;
+export default mawqit;

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.0
+
+- Quartz/Spring/AWS-style day tokens: `?` (same as `*` in the day
+  fields), `L` (last day of month), `5L` / `FRIL` (last Friday),
+  `FRI#2` (second Friday). Work in `parseCron` (extra optional
+  `lastDayOfMonth`, `lastDayOfWeek`, `nthDayOfWeek` fields, present only
+  when used), `explainCron`, `matchesCron`, `nextRuns`/`previousRuns` and
+  the timezone variants. `W` / `LW` are not supported.
+- CLI: `--json` for `next`, `prev` and `validate`; `--version` is read
+  from package.json (no more drift).
+- Fix: the test suite built CLI paths with `URL.pathname`, which fails on
+  Windows and in folders with spaces (5 tests); now `fileURLToPath`.
+
 ## 1.2.0
 
 - **Rebrand: `cron-explain-kit` is now `mawid`** (موعد, "appointment"). Same API; the `cron-explain-kit` CLI name remains as an alias.

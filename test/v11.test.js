@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import {
   parseCron, explainCron, nextRuns, nextRun, previousRuns,
   matchesCron, isValidCron,
@@ -39,9 +40,9 @@ test("previousRuns mirrors nextRuns", () => {
 
 test("nextRun singular + CLI prev/--version", () => {
   assert.ok(nextRun("@daily", { from: new Date(2026, 0, 5, 12) }) instanceof Date);
-  const bin = new URL("../bin/cron-explain-kit.js", import.meta.url).pathname;
+  const bin = fileURLToPath(new URL("../bin/cron-explain-kit.js", import.meta.url));
   const out = execFileSync(process.execPath, [bin, "--version"], { encoding: "utf8" });
-  assert.equal(out.trim(), "1.2.0");
+  assert.equal(out.trim(), "1.3.0");
   const prev = execFileSync(process.execPath, [bin, "prev", "0 9 * * *", "2"],
     { encoding: "utf8" });
   assert.equal(prev.trim().split("\n").length, 2);

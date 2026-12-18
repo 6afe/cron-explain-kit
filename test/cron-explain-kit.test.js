@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import {
   parseCron,
   isValidCron,
@@ -299,7 +300,7 @@ test("every nextRuns result satisfies matchesCron", () => {
 
 /* --------------------------------- CLI --------------------------------- */
 
-const cli = new URL("../bin/cron-explain-kit.js", import.meta.url).pathname;
+const cli = fileURLToPath(new URL("../bin/cron-explain-kit.js", import.meta.url));
 
 test("CLI explain prints the explanation", () => {
   const out = execFileSync("node", [cli, "explain", "0 9 * * 1-5"], {

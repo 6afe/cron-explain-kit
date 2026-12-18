@@ -7,13 +7,16 @@
  *   mawid validate "0 24 * * MOND"     (prints fix suggestions)
  *   mawid build --minute 0 --hour 9 --dow 1-5
  */
+import { readFileSync } from "node:fs";
 import {
   explainCron, nextRuns, previousRuns,
   nextRunsInTimezone, previousRunsInTimezone,
   validateCron, buildCron,
 } from "../src/index.js";
 
-const VERSION = "1.2.0";
+const VERSION = JSON.parse(
+  readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+).version;
 const usage = `mawid ${VERSION} — cron expressions in plain words (formerly cron-explain-kit)
 
 Usage:
@@ -22,6 +25,7 @@ Usage:
   mawid prev "<expr>" [count]         Previous run times (default 5)
       --tz <IANA zone>                 Read the schedule in this timezone
                                        (e.g. --tz Asia/Riyadh); prints ISO times
+      --json                           (next/prev/validate) machine-readable output
   mawid validate "<expr>"             Exit 0 if valid; suggestions if not
   mawid build [--minute v] [--hour v] [--dom v] [--month v] [--dow v]
                                        Build an expression from named parts
@@ -77,13 +81,17 @@ try {
     console.log(explainCron(expr));
   } else if (command === "validate") {
     const result = validateCron(expr);
-    if (result.valid) {
+    if (flags.json) {
+      console.log(JSON.stringify(result, null, 2));
+    } else if (result.valid) {
       console.log(`Valid: ${result.explanation}`);
     } else {
       for (const error of result.errors) console.error(`Invalid: ${error}`);
     }
-    for (const warning of result.warnings) console.log(`Warning: ${warning}`);
-    for (const suggestion of result.suggestions) console.log(`Suggestion: ${suggestion}`);
+    if (!flags.json) {
+      for (const warning of result.warnings) console.log(`Warning: ${warning}`);
+      for (const suggestion of result.suggestions) console.log(`Suggestion: ${suggestion}`);
+    }
     process.exit(result.valid ? 0 : 1);
   } else {
     const count = positional[1] === undefined ? 5 : Number.parseInt(positional[1], 10);
@@ -95,10 +103,13 @@ try {
       const runs = command === "prev"
         ? previousRunsInTimezone(expr, { timeZone: flags.tz, count })
         : nextRunsInTimezone(expr, { timeZone: flags.tz, count });
-      for (const date of runs) console.log(date.toISOString());
+      if (flags.json) console.log(JSON.stringify(runs.map((d) => d.toISOString())));
+      else for (const date of runs) console.log(date.toISOString());
     } else {
       const runs = command === "prev" ? previousRuns : nextRuns;
-      for (const date of runs(expr, { count })) console.log(date.toString());
+      const found = runs(expr, { count });
+      if (flags.json) console.log(JSON.stringify(found.map((d) => d.toISOString())));
+      else for (const date of found) console.log(date.toString());
     }
   }
 } catch (error) {

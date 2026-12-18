@@ -117,6 +117,39 @@ function parseField(text, field) {
 }
 
 /**
+ * Pull Quartz-style day tokens out of a day-of-month / day-of-week
+ * field: `L` (last day of month), `5L` (last Friday), `FRI#2`
+ * (second Friday). Returns the remaining plain text for parseField.
+ */
+function extractSpecials(text, field, specials) {
+  const rest = [];
+  for (const item of text.split(",")) {
+    if (field.key === "dayOfMonth" && item.toUpperCase() === "L") {
+      specials.lastDom = true;
+      continue;
+    }
+    if (field.key === "dayOfWeek") {
+      const last = /^([A-Za-z]+|\d)L$/i.exec(item);
+      if (last && (last[1].toUpperCase() in DOW_NAMES || /^\d$/.test(last[1]))) {
+        const day = parseValue(last[1], field);
+        specials.lastDow.push(day === 7 ? 0 : day);
+        continue;
+      }
+      const nth = /^([^#]+)#(\d+)$/.exec(item);
+      if (nth) {
+        const day = parseValue(nth[1], field);
+        const n = Number(nth[2]);
+        if (n < 1 || n > 5) fail(`"${item}" in ${field.label}: the occurrence after "#" must be 1-5`);
+        specials.nth.push({ dayOfWeek: day === 7 ? 0 : day, nth: n });
+        continue;
+      }
+    }
+    rest.push(item);
+  }
+  return rest.join(",");
+}
+
+/**
  * Parse a cron expression into structured fields.
  *
  * @param {string} expr e.g. "0 9 * * 1-5" or "@daily"
@@ -157,18 +190,28 @@ function parseInternal(expr) {
   const offset = hasSeconds ? 1 : 0;
 
   const fields = {};
+  const specials = { lastDom: false, lastDow: [], nth: [] };
   if (hasSeconds) fields.second = parseField(parts[0], SECOND_FIELD);
   FIELDS.forEach((field, index) => {
-    fields[field.key] = parseField(parts[index + offset], field);
+    let text = parts[index + offset];
+    if (field.key === "dayOfMonth" || field.key === "dayOfWeek") {
+      if (text === "?") text = "*"; // Quartz/Spring/AWS "no specific value"
+      else text = extractSpecials(text, field, specials);
+    }
+    fields[field.key] = text === "" ? [] : parseField(text, field);
   });
+  if (specials.lastDom) fields.lastDayOfMonth = true;
+  if (specials.lastDow.length) fields.lastDayOfWeek = [...new Set(specials.lastDow)].sort((a, b) => a - b);
+  if (specials.nth.length) fields.nthDayOfWeek = specials.nth;
 
   return {
     fields,
     raw: parts.slice(offset),
     rawSecond: hasSeconds ? parts[0] : null,
     hasSeconds,
-    domRestricted: parts[2 + offset] !== "*",
-    dowRestricted: parts[4 + offset] !== "*",
+    specials,
+    domRestricted: parts[2 + offset] !== "*" && parts[2 + offset] !== "?",
+    dowRestricted: parts[4 + offset] !== "*" && parts[4 + offset] !== "?",
   };
 }
 
@@ -183,8 +226,15 @@ export function isValidCron(expr) {
 }
 
 function dayMatches(parsed, date) {
-  const domMatch = parsed.fields.dayOfMonth.includes(date.getDate());
-  const dowMatch = parsed.fields.dayOfWeek.includes(date.getDay());
+  const day = date.getDate();
+  const weekday = date.getDay();
+  const { lastDom, lastDow, nth } = parsed.specials;
+  const daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  const domMatch = parsed.fields.dayOfMonth.includes(day) ||
+    (lastDom && day === daysInMonth);
+  const dowMatch = parsed.fields.dayOfWeek.includes(weekday) ||
+    (lastDow.includes(weekday) && day + 7 > daysInMonth) ||
+    nth.some((item) => item.dayOfWeek === weekday && Math.ceil(day / 7) === item.nth);
   if (parsed.domRestricted && parsed.dowRestricted) {
     return domMatch || dowMatch; // Vixie cron OR rule
   }
@@ -430,12 +480,23 @@ export function explainCron(expr) {
   }
   const parts = [timeText];
 
-  const domText = parsed.domRestricted
-    ? `on day ${describeValues(dayOfMonth, String)} of the month`
-    : null;
-  const dowText = parsed.dowRestricted
-    ? describeValues(dayOfWeek, (d) => DOW_LABELS[d])
-    : null;
+  const { lastDom, lastDow, nth } = parsed.specials;
+  const ordinal = (n) => ["", "first", "second", "third", "fourth", "fifth"][n];
+  let domText = null;
+  if (parsed.domRestricted) {
+    const items = [];
+    if (dayOfMonth.length) items.push(`day ${describeValues(dayOfMonth, String)}`);
+    if (lastDom) items.push("the last day");
+    domText = `on ${joinList(items)} of the month`;
+  }
+  let dowText = null;
+  if (parsed.dowRestricted) {
+    const items = [];
+    if (dayOfWeek.length) items.push(describeValues(dayOfWeek, (d) => DOW_LABELS[d]));
+    for (const d of lastDow) items.push(`the last ${DOW_LABELS[d]} of the month`);
+    for (const item of nth) items.push(`the ${ordinal(item.nth)} ${DOW_LABELS[item.dayOfWeek]} of the month`);
+    dowText = joinList(items);
+  }
 
   if (domText && dowText) {
     // Both restricted: Vixie cron runs when either matches.
@@ -746,7 +807,7 @@ export function validateCron(expr) {
   }
   // Dates that can never occur (only when the day is pinned by
   // day-of-month alone — with the OR rule a weekday can still fire).
-  if (parsed.domRestricted && !parsed.dowRestricted) {
+  if (parsed.domRestricted && !parsed.dowRestricted && parsed.fields.dayOfMonth.length) {
     const monthLengths = { 1: 31, 2: 29, 3: 31, 4: 30, 5: 31, 6: 30, 7: 31, 8: 31, 9: 30, 10: 31, 11: 30, 12: 31 };
     const possible = parsed.fields.month.some((month) =>
       parsed.fields.dayOfMonth.some((day) => day <= monthLengths[month]));

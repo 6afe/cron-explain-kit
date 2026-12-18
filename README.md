@@ -106,6 +106,10 @@ Each field supports:
 | `a-b/n` | range with step | `0 9-17/2 * * *` |
 | `a,b,c` | list | `0 0 1,15 * *` |
 | `a/n` | from a to max, step n | `2/20 * * * *` |
+| `?` | "no specific value" in day-of-month / day-of-week (same as `*`; Quartz, Spring, AWS style) | `0 9 ? * MON-FRI` |
+| `L` | last day of the month (day-of-month only) | `0 0 L * *` |
+| `nL` | last weekday n of the month (day-of-week only) | `0 9 * * 5L` = last Friday |
+| `n#k` | k-th (1–5) weekday n of the month (day-of-week only) | `0 9 * * FRI#2` = second Friday |
 
 Shortcuts: `@hourly`, `@daily`, `@midnight`, `@weekly`, `@monthly`,
 `@yearly`, `@annually`.
@@ -169,6 +173,13 @@ npm test   # node --test, no dependencies to install
 ## License
 
 [MIT](LICENSE)
+
+## What's new in 1.3.0
+
+Quartz/Spring/AWS-style day tokens `?`, `L`, `5L` and `FRI#2` in
+parse / explain / match / next runs (incl. timezones). Not supported:
+`W` (nearest weekday) and `LW`. CLI: `--json` for next/prev/validate, and
+`--version` now reads package.json. Tests now run on Windows paths with spaces.
 
 ## What's new in 1.2.0
 

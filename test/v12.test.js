@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import {
   nextRunsInTimezone,
   previousRunsInTimezone,
@@ -88,13 +89,13 @@ test("buildCron builds and validates expressions from named parts", () => {
 });
 
 test("mawid CLI: --tz, validate suggestions, build, legacy alias", () => {
-  const bin = new URL("../bin/mawid.js", import.meta.url).pathname;
-  const legacy = new URL("../bin/cron-explain-kit.js", import.meta.url).pathname;
+  const bin = fileURLToPath(new URL("../bin/mawid.js", import.meta.url));
+  const legacy = fileURLToPath(new URL("../bin/cron-explain-kit.js", import.meta.url));
   const next = execFileSync("node", [bin, "next", "0 9 * * *", "1", "--tz", "Asia/Riyadh"], { encoding: "utf8" });
   assert.match(next.trim(), /T06:00:00\.000Z$/);
   const built = execFileSync("node", [bin, "build", "--minute", "0", "--hour", "9", "--dow", "1-5"], { encoding: "utf8" });
   assert.match(built, /^0 9 \* \* 1-5\n/);
-  assert.equal(execFileSync("node", [legacy, "--version"], { encoding: "utf8" }).trim(), "1.2.0");
+  assert.equal(execFileSync("node", [legacy, "--version"], { encoding: "utf8" }).trim(), "1.3.0");
   assert.throws(
     () => execFileSync("node", [bin, "validate", "0 24 * * *"], { encoding: "utf8" }),
     (error) => /Suggestion:/.test(error.stdout),

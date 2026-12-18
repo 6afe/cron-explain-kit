@@ -11,6 +11,12 @@ export interface CronFields {
   month: number[];
   /** Matching days of the week, 0-6 (0 = Sunday), sorted. */
   dayOfWeek: number[];
+  /** True when day-of-month contained `L` (last day of the month). */
+  lastDayOfMonth?: boolean;
+  /** Weekdays (0-6) given as `nL`, e.g. `5L` = last Friday of the month. */
+  lastDayOfWeek?: number[];
+  /** Weekdays given as `n#k`, e.g. `FRI#2` = second Friday of the month. */
+  nthDayOfWeek?: { dayOfWeek: number; nth: number }[];
 }
 
 export interface NextRunsOptions {

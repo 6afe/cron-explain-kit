@@ -13,6 +13,10 @@ export interface CronFields {
   dayOfWeek: number[];
   /** True when day-of-month contained `L` (last day of the month). */
   lastDayOfMonth?: boolean;
+  /** Days given as `nW`, e.g. `15W` = weekday nearest the 15th. */
+  nearestWeekday?: number[];
+  /** True when day-of-month contained `LW` (last weekday of the month). */
+  lastWeekdayOfMonth?: boolean;
   /** Weekdays (0-6) given as `nL`, e.g. `5L` = last Friday of the month. */
   lastDayOfWeek?: number[];
   /** Weekdays given as `n#k`, e.g. `FRI#2` = second Friday of the month. */

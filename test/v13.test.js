@@ -75,7 +75,7 @@ test("invalid new tokens give clear errors", () => {
   assert.equal(isValidCron("0 9 * * 5#6"), false);
   assert.equal(isValidCron("0 9 * * 5#0"), false);
   assert.equal(isValidCron("0 9 * * L"), false); // bare L in day-of-week unsupported
-  assert.equal(isValidCron("0 9 LW * *"), false); // W unsupported
+  assert.equal(isValidCron("0 9 LW * *"), true); // W supported since Unreleased (see weekday-w.test.js)
   assert.throws(() => parseCron("0 9 * * 5#6"), /must be 1-5/);
   assert.equal(isValidCron("0 9 * 1L *"), false); // only day fields
 });

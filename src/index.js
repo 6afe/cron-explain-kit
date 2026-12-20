@@ -118,7 +118,8 @@ function parseField(text, field) {
 
 /**
  * Pull Quartz-style day tokens out of a day-of-month / day-of-week
- * field: `L` (last day of month), `5L` (last Friday), `FRI#2`
+ * field: `L` (last day of month), `15W` (weekday nearest the 15th),
+ * `LW` (last weekday of month), `5L` (last Friday), `FRI#2`
  * (second Friday). Returns the remaining plain text for parseField.
  */
 function extractSpecials(text, field, specials) {
@@ -127,6 +128,20 @@ function extractSpecials(text, field, specials) {
     if (field.key === "dayOfMonth" && item.toUpperCase() === "L") {
       specials.lastDom = true;
       continue;
+    }
+    if (field.key === "dayOfMonth" && item.toUpperCase() === "LW") {
+      specials.lastWeekday = true;
+      continue;
+    }
+    if (field.key === "dayOfMonth") {
+      const nearest = /^(\d+)W$/i.exec(item);
+      if (nearest) {
+        specials.nearestWeekday.push(parseValue(nearest[1], field));
+        continue;
+      }
+      if (/W/i.test(item)) {
+        fail(`"${item}" in ${field.label}: W must be "LW" (last weekday) or a day number like "15W" (weekday nearest the 15th)`);
+      }
     }
     if (field.key === "dayOfWeek") {
       const last = /^([A-Za-z]+|\d)L$/i.exec(item);
@@ -190,7 +205,7 @@ function parseInternal(expr) {
   const offset = hasSeconds ? 1 : 0;
 
   const fields = {};
-  const specials = { lastDom: false, lastDow: [], nth: [] };
+  const specials = { lastDom: false, lastDow: [], nth: [], nearestWeekday: [], lastWeekday: false };
   if (hasSeconds) fields.second = parseField(parts[0], SECOND_FIELD);
   FIELDS.forEach((field, index) => {
     let text = parts[index + offset];
@@ -201,6 +216,8 @@ function parseInternal(expr) {
     fields[field.key] = text === "" ? [] : parseField(text, field);
   });
   if (specials.lastDom) fields.lastDayOfMonth = true;
+  if (specials.nearestWeekday.length) fields.nearestWeekday = [...new Set(specials.nearestWeekday)].sort((a, b) => a - b);
+  if (specials.lastWeekday) fields.lastWeekdayOfMonth = true;
   if (specials.lastDow.length) fields.lastDayOfWeek = [...new Set(specials.lastDow)].sort((a, b) => a - b);
   if (specials.nth.length) fields.nthDayOfWeek = specials.nth;
 
@@ -225,13 +242,38 @@ export function isValidCron(expr) {
   }
 }
 
+/**
+ * Day-of-month that `nW` fires on in the given month: the Mon-Fri
+ * weekday nearest to day `n`, never crossing into a neighbouring
+ * month (Saturday the 1st fires Monday the 3rd, Sunday the 31st
+ * fires Friday the 29th). Null when the month has no day `n`.
+ */
+function nearestWeekdayDay(year, monthIndex, n) {
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  if (n > daysInMonth) return null;
+  const weekday = new Date(year, monthIndex, n).getDay();
+  if (weekday === 6) return n === 1 ? 3 : n - 1; // Saturday -> Friday (or Monday 3rd)
+  if (weekday === 0) return n === daysInMonth ? n - 2 : n + 1; // Sunday -> Monday (or Friday)
+  return n;
+}
+
+function lastWeekdayDay(year, monthIndex) {
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const weekday = new Date(year, monthIndex, daysInMonth).getDay();
+  if (weekday === 6) return daysInMonth - 1;
+  if (weekday === 0) return daysInMonth - 2;
+  return daysInMonth;
+}
+
 function dayMatches(parsed, date) {
   const day = date.getDate();
   const weekday = date.getDay();
-  const { lastDom, lastDow, nth } = parsed.specials;
+  const { lastDom, lastDow, nth, nearestWeekday, lastWeekday } = parsed.specials;
   const daysInMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
   const domMatch = parsed.fields.dayOfMonth.includes(day) ||
-    (lastDom && day === daysInMonth);
+    (lastDom && day === daysInMonth) ||
+    (lastWeekday && day === lastWeekdayDay(date.getFullYear(), date.getMonth())) ||
+    nearestWeekday.some((n) => day === nearestWeekdayDay(date.getFullYear(), date.getMonth(), n));
   const dowMatch = parsed.fields.dayOfWeek.includes(weekday) ||
     (lastDow.includes(weekday) && day + 7 > daysInMonth) ||
     nth.some((item) => item.dayOfWeek === weekday && Math.ceil(day / 7) === item.nth);
@@ -287,10 +329,10 @@ export function previousRuns(expr, options = {}) {
   return searchRuns(expr, options, -1);
 }
 
-function searchRuns(expr, options, dir) {
+function searchRuns(expr, options, dir, maxCount = 10000) {
   const { from = new Date(), count = 5 } = options;
-  if (!Number.isInteger(count) || count < 1) {
-    throw new TypeError("count must be a positive integer");
+  if (!Number.isInteger(count) || count < 1 || count > maxCount) {
+    throw new TypeError("count must be an integer between 1 and 10000");
   }
   const start = from instanceof Date ? new Date(from) : new Date(from);
   if (Number.isNaN(start.getTime())) {
@@ -480,12 +522,14 @@ export function explainCron(expr) {
   }
   const parts = [timeText];
 
-  const { lastDom, lastDow, nth } = parsed.specials;
+  const { lastDom, lastDow, nth, nearestWeekday, lastWeekday } = parsed.specials;
   const ordinal = (n) => ["", "first", "second", "third", "fourth", "fifth"][n];
   let domText = null;
   if (parsed.domRestricted) {
     const items = [];
     if (dayOfMonth.length) items.push(`day ${describeValues(dayOfMonth, String)}`);
+    for (const n of nearestWeekday) items.push(`the weekday nearest day ${n}`);
+    if (lastWeekday) items.push("the last weekday");
     if (lastDom) items.push("the last day");
     domText = `on ${joinList(items)} of the month`;
   }
@@ -586,8 +630,8 @@ function wallToUtcMs(wall, timeZone) {
 function zonedRuns(expr, options, dir) {
   const { timeZone, from = new Date(), count = 5 } = options ?? {};
   zonedFormatter(timeZone); // validates early with a clear error
-  if (!Number.isInteger(count) || count < 1) {
-    throw new TypeError("count must be a positive integer");
+  if (!Number.isInteger(count) || count < 1 || count > 10000) {
+    throw new TypeError("count must be an integer between 1 and 10000");
   }
   const start = from instanceof Date ? new Date(from) : new Date(from);
   if (Number.isNaN(start.getTime())) {
@@ -602,7 +646,7 @@ function zonedRuns(expr, options, dir) {
   const results = [];
   for (let batch = 0; batch < 200 && results.length < count; batch++) {
     const wanted = count - results.length + 4; // buffer for gap/filtered hits
-    const candidates = searchRuns(expr, { from: cursor, count: wanted }, dir);
+    const candidates = searchRuns(expr, { from: cursor, count: wanted }, dir, 10004);
     for (const candidate of candidates) {
       const candidateWall = {
         year: candidate.getFullYear(), month: candidate.getMonth() + 1,
@@ -807,10 +851,13 @@ export function validateCron(expr) {
   }
   // Dates that can never occur (only when the day is pinned by
   // day-of-month alone — with the OR rule a weekday can still fire).
-  if (parsed.domRestricted && !parsed.dowRestricted && parsed.fields.dayOfMonth.length) {
+  if (parsed.domRestricted && !parsed.dowRestricted &&
+      (parsed.fields.dayOfMonth.length || parsed.specials.nearestWeekday.length)) {
     const monthLengths = { 1: 31, 2: 29, 3: 31, 4: 30, 5: 31, 6: 30, 7: 31, 8: 31, 9: 30, 10: 31, 11: 30, 12: 31 };
-    const possible = parsed.fields.month.some((month) =>
-      parsed.fields.dayOfMonth.some((day) => day <= monthLengths[month]));
+    const pinnedDays = [...parsed.fields.dayOfMonth, ...parsed.specials.nearestWeekday];
+    const possible = parsed.specials.lastDom || parsed.specials.lastWeekday ||
+      parsed.fields.month.some((month) =>
+        pinnedDays.some((day) => day <= monthLengths[month]));
     if (!possible) {
       errors.push("this date can never occur (e.g. February 30), so the job would never run");
       suggestions.push("check the day-of-month against the month lengths; February has 29 days only in leap years");

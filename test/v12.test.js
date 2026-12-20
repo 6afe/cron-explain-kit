@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -95,7 +96,7 @@ test("mawid CLI: --tz, validate suggestions, build, legacy alias", () => {
   assert.match(next.trim(), /T06:00:00\.000Z$/);
   const built = execFileSync("node", [bin, "build", "--minute", "0", "--hour", "9", "--dow", "1-5"], { encoding: "utf8" });
   assert.match(built, /^0 9 \* \* 1-5\n/);
-  assert.equal(execFileSync("node", [legacy, "--version"], { encoding: "utf8" }).trim(), "1.3.0");
+  assert.equal(execFileSync("node", [legacy, "--version"], { encoding: "utf8" }).trim(), JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version);
   assert.throws(
     () => execFileSync("node", [bin, "validate", "0 24 * * *"], { encoding: "utf8" }),
     (error) => /Suggestion:/.test(error.stdout),

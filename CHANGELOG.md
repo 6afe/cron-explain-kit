@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0 — 2026-12-20
+
+- Quartz `W` tokens: `15W` (weekday nearest the 15th, never crossing
+  into a neighbouring month) and `LW` (last weekday of the month) in
+  parse (`nearestWeekday` / `lastWeekdayOfMonth` fields) / explain /
+  match / next+previous runs / timezones / `validateCron` (incl.
+  impossible `31W` in February) / `buildCron`. This was the last
+  documented unsupported Quartz day token.
+- Security: run `count` bounded to 10000 in next/previous/timezone searches (was unbounded date generation).
+
 ## 1.3.0
 
 - Quartz/Spring/AWS-style day tokens: `?` (same as `*` in the day

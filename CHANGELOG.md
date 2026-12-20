@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Fix:** CLI `--version`/`-v` now prints the package version and exits 0 (previously rejected, printed help, or reported a stale version); guarded by `test/cli-version.test.*`.
+
 ## 1.4.0 — 2026-12-20
 
 - Quartz `W` tokens: `15W` (weekday nearest the 15th, never crossing
